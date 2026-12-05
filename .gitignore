@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Merchant AI local development
+merchant-ai/.venv/
+__pycache__/
+
+.local-tools/
