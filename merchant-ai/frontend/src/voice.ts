@@ -5,12 +5,12 @@ type Msg=Partial<Draft>&{type:string;status?:string;text?:string;choices?:string
 type Phase='offline'|'connecting'|'ready'|'listening'|'thinking';
 type Event={title:string;detail:string;tone:'neutral'|'good'|'warn';id:number};
 type TranscriptTurn={input:string;output:string};
-export type Desk={turns:TranscriptTurn[];phase:Phase;notice:string;model:string;input:string;output:string;draft:Draft|null;held:boolean;issue:string;receipt:Msg|null;latency:number|null;usage:unknown;remaining:number;events:Event[]};
-const initial:Desk={turns:[],phase:'offline',notice:'Connect when you’re ready. Your microphone starts off.',model:'',input:'',output:'',draft:null,held:false,issue:'',receipt:null,latency:null,usage:null,remaining:8,events:[]};
+export type Desk={level:number;turns:TranscriptTurn[];phase:Phase;notice:string;model:string;input:string;output:string;draft:Draft|null;held:boolean;issue:string;receipt:Msg|null;latency:number|null;usage:unknown;remaining:number;events:Event[]};
+const initial:Desk={level:0,turns:[],phase:'offline',notice:'Connect when you’re ready. Your microphone starts off.',model:'',input:'',output:'',draft:null,held:false,issue:'',receipt:null,latency:null,usage:null,remaining:8,events:[]};
 export function rupees(paise:number){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(paise/100).replace(/\.00$/,'');}
 export function useVoice(){
  const [ui,setUi]=useState<Desk>(initial);
- const ref=useRef<{ws?:WebSocket;ctx?:AudioContext;mic?:AudioWorkletNode;source?:MediaStreamAudioSourceNode;mute?:GainNode;stream?:MediaStream;timer?:number;recording:boolean;sendLock:boolean;playHead:number;voices:Set<AudioBufferSourceNode>;eventId:number}>({recording:false,sendLock:false,playHead:0,voices:new Set(),eventId:0});
+ const ref=useRef<{ws?:WebSocket;ctx?:AudioContext;mic?:AudioWorkletNode;source?:MediaStreamAudioSourceNode;mute?:GainNode;stream?:MediaStream;timer?:number;recording:boolean;sendLock:boolean;autoStart:boolean;lastMeter:number;playHead:number;voices:Set<AudioBufferSourceNode>;eventId:number}>({recording:false,sendLock:false,autoStart:false,lastMeter:0,playHead:0,voices:new Set(),eventId:0});
  const h=ref.current;
  function patch(p:Partial<Desk>){setUi(s=>({...s,...p}));}
  function event(title:string,detail:string,tone:Event['tone']='neutral'){
@@ -21,11 +21,11 @@ export function useVoice(){
  function stopPlayback(){for(const n of h.voices){try{n.stop();}catch{}}h.voices.clear();h.playHead=0;}
  function disconnect(message:string){
   const ws=h.ws;h.ws=undefined;if(ws&&ws.readyState<2)ws.close();
-  window.clearTimeout(h.timer);stopPlayback();h.recording=false;h.sendLock=false;
+  window.clearTimeout(h.timer);stopPlayback();h.recording=false;h.sendLock=false;h.autoStart=false;
   h.stream?.getTracks().forEach(t=>t.stop());h.source?.disconnect();h.mic?.disconnect();h.mute?.disconnect();
   h.stream=h.source=h.mic=h.mute=undefined;
   if(h.ctx){void h.ctx.close().catch(()=>{});h.ctx=undefined;}
-  patch({phase:'offline',notice:message,draft:null,held:false,issue:''});
+  patch({level:0,phase:'offline',notice:message,draft:null,held:false,issue:''});
  }
  useEffect(()=>()=>{const ws=h.ws;h.ws=undefined;ws?.close();h.stream?.getTracks().forEach(t=>t.stop());void h.ctx?.close().catch(()=>{});window.clearTimeout(h.timer);},[h]);
  function play(raw:ArrayBuffer){
@@ -38,7 +38,7 @@ export function useVoice(){
  }
  function handle(m:Msg){
   switch(m.type){
-   case 'ready': patch({turns:[],input:'',output:'',receipt:null,events:[],latency:null,usage:null,phase:'ready',remaining:8,model:m.model??'',notice:'Ready. Press the microphone to start.'});event('Gemini Live connected',m.model??'Live voice session','good');break;
+   case 'ready': patch({turns:[],input:'',output:'',receipt:null,events:[],latency:null,usage:null,phase:'ready',remaining:8,model:m.model??'',notice:'Ready. Press the microphone to start.'});event('Gemini Live connected',m.model??'Live voice session','good');if(h.autoStart){h.autoStart=false;void startRecording();}break;
    case 'clear':patch({draft:null,held:false,issue:''});break;
    case 'hold':patch({held:true});break;
    case 'input_transcription':setUi(s=>({...s,input:s.input+(m.text??'')}));break;
@@ -65,10 +65,10 @@ export function useVoice(){
    case 'error':disconnect(m.message??'Gemini disconnected.');break;
   }
  }
- async function connect(){
+ async function connect(autoStart=false){
   if(h.ws||ui.phase==='connecting'){disconnect('Disconnected.');return;}
   if(!window.AudioContext||!navigator.mediaDevices?.getUserMedia){patch({notice:'Use HTTPS or localhost in a microphone-capable browser.'});return;}
-  patch({phase:'connecting',notice:'Connecting to Gemini Live…'});
+  h.autoStart=autoStart;patch({level:0,phase:'connecting',notice:'Connecting to voice…'});
   try{
    const ctx=new AudioContext();h.ctx=ctx;await ctx.resume();if(h.ctx!==ctx)return;
    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/voice');
@@ -82,16 +82,21 @@ export function useVoice(){
   if(!h.recording)return;
   h.recording=false;window.clearTimeout(h.timer);h.mic?.port.postMessage(false);
   h.stream?.getAudioTracks().forEach(t=>t.enabled=false);
-  send({type:'stop'});patch({phase:'thinking',notice:'Gemini is checking the request…'});
+  send({type:'stop'});patch({level:0,phase:'thinking',notice:'Checking your request…'});
  }
  async function speak(){
   if(h.recording){finish();return;}
-  if(ui.phase!=='ready'||ui.remaining<=0||h.sendLock)return;
+  if(ui.phase!=='ready'||ui.remaining<=0)return;
+  await startRecording();
+ }
+ async function startRecording(){
+  const c=h.ctx,ws=h.ws;if(!c||!ws||ws.readyState!==WebSocket.OPEN||h.sendLock||h.recording)return;
   h.sendLock=true;
   try{
-   const c=h.ctx,ws=h.ws;if(!c||!ws)return;
+   patch({notice:'Waiting for microphone access…'});
    if(!h.mic){
     await c.audioWorklet.addModule('/mic.js');
+    if(h.ws!==ws)return;
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
     if(h.ws!==ws){stream.getTracks().forEach(t=>t.stop());return;}
     stream.getAudioTracks().forEach(t=>t.enabled=false);h.stream=stream;h.source=c.createMediaStreamSource(stream);
@@ -99,18 +104,33 @@ export function useVoice(){
     h.source.connect(h.mic).connect(h.mute).connect(c.destination);
     h.mic.port.onmessage=e=>{
      if(!h.recording||h.ws?.readyState!==WebSocket.OPEN)return;
-     if(e.data==='pause')finish();else h.ws.send(e.data);
+     if(e.data==='pause'){finish();return;}
+     if(e.data instanceof ArrayBuffer){
+      // Inspect a copy-free view of the same PCM frames already sent to Gemini.
+      // The waveform is a local visual meter; the WebSocket payload is unchanged.
+      const now=performance.now();
+      if(now-h.lastMeter>=80&&e.data.byteLength>=2&&e.data.byteLength%2===0){
+       h.lastMeter=now;
+       const samples=new Int16Array(e.data);let sum=0;
+       for(const s of samples)sum+=(s/32768)**2;
+       const level=Math.min(1,Math.sqrt(sum/samples.length)*5);
+       setUi(s=>s.phase==='listening'?{...s,level}:s);
+      }
+     }
+     h.ws.send(e.data);
     };
    }
-   stopPlayback();setUi(s=>({...s,turns:s.input||s.output?[...s.turns,{input:s.input,output:s.output}].slice(-8):s.turns,phase:'listening',notice:'Listening. Pause when you’re done, or press again.',issue:'',receipt:null,input:'',output:'',latency:null,usage:null}));
+   if(h.ws!==ws||ws.readyState!==WebSocket.OPEN)return;
+   stopPlayback();h.lastMeter=0;setUi(s=>({...s,level:0,turns:s.input||s.output?[...s.turns,{input:s.input,output:s.output}].slice(-8):s.turns,phase:'listening',notice:'Listening. Pause when you’re done, or press again.',issue:'',receipt:null,input:'',output:'',latency:null,usage:null}));
    send({type:'start'});h.recording=true;
    h.stream?.getAudioTracks().forEach(t=>t.enabled=true);h.mic.port.postMessage(true);
    h.timer=window.setTimeout(finish,14000);
-  }catch{patch({notice:'Microphone unavailable. Check browser permissions.'});}
-  finally{h.sendLock=false;}
+  }catch{if(h.ws===ws)patch({level:0,notice:'Microphone unavailable. Check browser permissions.'});}
+  finally{if(h.ws===ws)h.sendLock=false;}
  }
  function approve(){if(ui.phase==='ready'&&ui.draft&&!ui.held){send({type:'approve',draft_id:ui.draft.draft_id});patch({phase:'thinking',notice:'Saving the approved draft…'});}}
  function discard(){if(ui.phase==='ready'&&ui.draft){send({type:'dismiss'});patch({draft:null,held:false,issue:''});event('Draft discarded','Nothing saved.');}}
+ function toggleMic(){if(ui.phase==='offline')return connect(true);if(ui.phase==='listening'||(ui.phase==='ready'&&ui.remaining>0))return speak();if(ui.phase!=='thinking')return connect();}
  function reset(){disconnect('Connect when you’re ready. Your microphone starts off.');setUi({...initial});}
- return {ui,connect,speak,approve,discard,reset};
+ return {ui,connect,speak,approve,discard,reset,toggleMic};
 }

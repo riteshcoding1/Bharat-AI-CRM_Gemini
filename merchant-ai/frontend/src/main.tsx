@@ -14,6 +14,11 @@ function Icon({name,size=20}:{name:Tab|'wave'|'plus'|'arrow'|'stop'|'check'|'clo
  {name==='voice'?<><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6"/></>:name==='customers'?<><circle cx="10" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M17 5a3 3 0 0 1 0 6m2 3a4 4 0 0 1 2 4v2"/></>:name==='stock'?<><path d="m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4"/></>:name==='history'?<><path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7M12 7v5l3 2"/></>:name==='wave'?<path d="M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4"/>:name==='plus'?<path d="M12 5v14M5 12h14"/>:name==='arrow'?<path d="M5 12h14m-6-6 6 6-6 6"/>:name==='stop'?<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>:name==='check'?<path d="m5 12 4 4L19 6"/>:name==='panel'?<><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></>:<path d="m6 6 12 12M18 6 6 18"/>}
  </svg>;
 }
+function VoiceGlyph({phase,level}:{phase:Desk['phase'];level:number}){
+ if(phase==='listening')return <span className="voice-wave" aria-hidden="true">{[.43,.75,1,.68,.42].map((weight,i)=><span key={i} style={{height:4+weight*(8+24*level)}}/>)}</span>;
+ if(phase==='thinking'||phase==='connecting')return <span className="voice-wait" aria-hidden="true"><i/><i/><i/></span>;
+ return <Icon name="voice" size={30}/>;
+}
 function Brand(){return <div className="brand"><span className="brand-mark"><Icon name="wave" size={21}/></span><span className="brand-copy">Merchant AI<small>Kirana Ledger</small></span></div>}
 function Transcript({ui}:{ui:Desk}){
  const scroll=useRef<HTMLDivElement>(null);
@@ -41,7 +46,7 @@ function SlipPanel({ui,approve,discard,correct}:{ui:Desk;approve:()=>void;discar
  </section>;
 }
 function App(){
- const {ui,connect,speak,approve,discard,reset}=useVoice();
+ const {ui,connect,speak,approve,discard,reset,toggleMic}=useVoice();
  const [health,setHealth]=useState<Health>();
  const [tab,setTab]=useState<Tab>('voice');
  const [collapsed,setCollapsed]=useState(false);
@@ -51,8 +56,8 @@ function App(){
  const inTurn=ui.phase==='listening'||ui.phase==='thinking';
  const connected=!!ui.model&&ui.phase!=='offline'&&ui.phase!=='connecting';
  const hasConversation=!!(ui.turns.length||ui.input||ui.output||ui.receipt);
- const primaryText={offline:'Connect voice',connecting:'Cancel connection',ready:ui.remaining?'Tap to speak':'End session',listening:'Finish speaking',thinking:'Checking…'}[ui.phase];
- const action=ui.phase==='listening'||(ui.phase==='ready'&&ui.remaining>0)?speak:connect;
+ const primaryText={offline:'Tap to speak',connecting:'Cancel connection',ready:ui.remaining?'Tap to speak':'End session',listening:'Finish speaking',thinking:'Checking…'}[ui.phase];
+ const action=toggleMic;
  const canStart=!inTurn&&ui.phase!=='connecting';
  useEffect(()=>{if(hasConversation||inTurn)return;const id=window.setInterval(()=>setGreeting(n=>(n+1)%greetings.length),9000);return()=>window.clearInterval(id);},[hasConversation,inTurn]);
  useEffect(()=>{
@@ -65,7 +70,7 @@ function App(){
   };window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
  },[tab,ui.phase,ui.draft,ui.held,action,approve,discard]);
  function newChat(){if(!canStart)return;if(ui.draft&&!window.confirm('Discard the unsaved draft and start a new chat?'))return;reset();setExample('');setTab('voice');}
- function pickExample(text:string){setExample(text);if(ui.phase==='offline')void connect();else if(ui.phase==='ready'&&ui.remaining>0)void speak();}
+ function pickExample(text:string){setExample(text);if(ui.phase==='offline'||ui.phase==='ready'&&ui.remaining>0)void toggleMic();}
  const date=new Intl.DateTimeFormat('en-IN',{weekday:'long',month:'short',day:'numeric'}).format(new Date());
  const status=ui.phase==='offline'?'Not connected':ui.phase==='connecting'?'Connecting':ui.phase==='listening'?'Listening':ui.phase==='thinking'?'Working':'Ready';
  const debug=new URLSearchParams(location.search).has('debug');
@@ -90,19 +95,20 @@ function App(){
  <aside className="pane context-panel" aria-label="Voice and business context">
  <section className="voice hero" aria-labelledby="voice-title">
  <p className="home-meta">{date} · Kirana ledger</p>
- <h2 id="voice-title" key={greeting}>{ui.phase==='listening'?'Listening…':greetings[greeting]}</h2>
- <p className="hero-subtitle">Your shop. Your language.</p>
- <div className="voice-actions"><div className={'mic-halo '+ui.phase}><button className="mic-button" aria-label={primaryText} onClick={action} disabled={ui.phase==='thinking'}><Icon name={ui.phase==='listening'?'stop':'voice'} size={30}/></button></div><p className="mic-label">{primaryText}</p><p className="voice-status" role="status">{ui.phase==='offline'&&ui.notice==='Connect when you’re ready. Your microphone starts off.'?'Hindi · Hinglish · Auto-stop after a pause':ui.notice}</p></div>
+ <h2 id="voice-title" key={ui.phase==='listening'||ui.phase==='thinking'||ui.phase==='connecting'?ui.phase:greeting}>{ui.phase==='listening'?'Listening…':ui.phase==='thinking'?'Checking your request…':ui.phase==='connecting'?'Connecting…':greetings[greeting]}</h2>
+ <p className="hero-subtitle">{ui.phase==='listening'?'Speak naturally. Tap again to finish.':ui.phase==='thinking'?'Checking the details.':ui.phase==='connecting'?'Getting your assistant ready.':'Your shop. Your language.'}</p>
+ <div className="voice-actions"><div className={'mic-halo '+ui.phase}><button className="mic-button" aria-label={primaryText} onClick={action} disabled={ui.phase==='thinking'}><VoiceGlyph phase={ui.phase} level={ui.level}/></button></div><p className="mic-label">{primaryText}</p><p className="voice-status" role="status">{ui.phase==='offline'&&ui.notice==='Connect when you’re ready. Your microphone starts off.'?'Hindi · Hinglish · Auto-stop after a pause':ui.notice}</p></div>
+ {(ui.phase==='listening'||ui.phase==='thinking')&&<div className="mic-transcript" aria-live="polite">{ui.input?<p>{ui.input}</p>:<small>{ui.phase==='listening'?'Your words will appear here as they are transcribed.':'Waiting for your transcript…'}</small>}</div>}
  {example&&<p className="practice-cue">Try saying: <strong>{example}</strong></p>}
  {health&&!health.cloud_configured&&<p className="config-note">Live voice is unavailable until cloud credentials are configured.</p>}
  {ui.issue&&<p className="entry-issue" role="status">{ui.issue}</p>}
- {connected&&<button className="text-button disconnect" disabled={inTurn} onClick={connect}>Disconnect</button>}
+ {connected&&<button className="text-button disconnect" disabled={inTurn} onClick={()=>void connect()}>Disconnect</button>}
  </section>
  {ui.draft&&<SlipPanel ui={ui} approve={approve} discard={discard} correct={()=>{setExample('Say which item or quantity to change.');void speak();}}/>}
  {(ui.events.length>0||inTurn)&&<section className="execution" aria-label="Business context and progress"><div className="execution-heading"><h2>Execution progress</h2><span>{status}</span></div><ul className="events">{ui.events.filter(e=>e.title!=='Gemini Live connected').map(e=><li key={e.id}><span className={'event-mark '+e.tone}>{e.tone==='good'?<Icon name="check" size={12}/>:e.tone==='warn'?'!':'·'}</span><div><b>{e.title}</b><small>{e.detail}</small></div></li>)}</ul>{inTurn&&<p className="muted">Working on your request…</p>}</section>}
  </aside>
  </div>
- <div className="voice-composer"><div><span>Speak a business request…</span><small>Voice input · <kbd>Space</kbd> to speak</small></div><button className="primary" onClick={action} disabled={ui.phase==='thinking'} aria-label={primaryText}><Icon name={ui.phase==='listening'?'stop':'voice'}/></button></div>
+ <div className="voice-composer"><div><span>Speak a business request…</span><small>Voice input · <kbd>Space</kbd> to speak</small></div><button className="primary" onClick={action} disabled={ui.phase==='thinking'} aria-label={primaryText}><VoiceGlyph phase={ui.phase} level={ui.level}/></button></div>
  {debug&&<details className="fold activity-panel"><summary>Session diagnostics</summary><dl className="stats"><div><dt>Voice model</dt><dd>{health?.model??'Not available'}</dd></div><div><dt>Ledger</dt><dd>{health?.database_configured?'PostgreSQL':'Sample lookups only'}</dd></div><div><dt>First audio after end of turn</dt><dd>{ui.latency===null?'Not measured':ui.latency.toLocaleString()+' ms'}</dd></div></dl>{ui.usage!=null&&<pre>{JSON.stringify(ui.usage,null,2)}</pre>}</details>}
  </>:tab==='history'?<><div className="page-heading"><div><p className="eyebrow">Kirana workspace</p><h1>History</h1><p>Current conversation only.</p></div><button className="secondary" onClick={()=>setTab('voice')}>Back to assistant</button></div><section className="pane history-pane">{hasConversation?<Transcript ui={ui}/>:<div className="empty-conversation"><Icon name="history" size={28}/><h3>No conversation yet</h3><p>Voice requests and responses will appear here.</p></div>}</section></>:<><div className="page-heading"><div><p className="eyebrow">Kirana workspace</p><h1>{tab==='customers'?'Customers':'Stock'}</h1><p>{tab==='customers'?'Find customers by name, phone or email.':'Manage catalogue prices and available stock.'}</p></div><span className="sample-label">Sample data</span></div><Records key={tab} kind={tab} enabled={!!health?.database_configured}/></>}
  </main>
