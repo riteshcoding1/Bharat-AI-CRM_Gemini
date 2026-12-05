@@ -4,8 +4,9 @@ export type Draft={draft_id:string;kind:'sale'|'reminder';customer:string;amount
 type Msg=Partial<Draft>&{type:string;status?:string;text?:string;choices?:string[];balance_paise?:number;receipt?:string;balance?:string;ms?:number;remaining?:number;model?:string;data?:unknown};
 type Phase='offline'|'connecting'|'ready'|'listening'|'thinking';
 type Event={title:string;detail:string;tone:'neutral'|'good'|'warn';id:number};
-export type Desk={phase:Phase;notice:string;model:string;input:string;output:string;draft:Draft|null;held:boolean;issue:string;receipt:Msg|null;latency:number|null;usage:unknown;remaining:number;events:Event[]};
-const initial:Desk={phase:'offline',notice:'Connect when you’re ready. Your microphone starts off.',model:'',input:'',output:'',draft:null,held:false,issue:'',receipt:null,latency:null,usage:null,remaining:8,events:[]};
+type TranscriptTurn={input:string;output:string};
+export type Desk={turns:TranscriptTurn[];phase:Phase;notice:string;model:string;input:string;output:string;draft:Draft|null;held:boolean;issue:string;receipt:Msg|null;latency:number|null;usage:unknown;remaining:number;events:Event[]};
+const initial:Desk={turns:[],phase:'offline',notice:'Connect when you’re ready. Your microphone starts off.',model:'',input:'',output:'',draft:null,held:false,issue:'',receipt:null,latency:null,usage:null,remaining:8,events:[]};
 export function rupees(paise:number){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(paise/100).replace(/\.00$/,'');}
 export function useVoice(){
  const [ui,setUi]=useState<Desk>(initial);
@@ -37,7 +38,7 @@ export function useVoice(){
  }
  function handle(m:Msg){
   switch(m.type){
-   case 'ready': patch({phase:'ready',remaining:8,model:m.model??'',notice:'Ready. Press the microphone to start.'});event('Gemini Live connected',m.model??'Live voice session','good');break;
+   case 'ready': patch({turns:[],input:'',output:'',receipt:null,events:[],latency:null,usage:null,phase:'ready',remaining:8,model:m.model??'',notice:'Ready. Press the microphone to start.'});event('Gemini Live connected',m.model??'Live voice session','good');break;
    case 'clear':patch({draft:null,held:false,issue:''});break;
    case 'hold':patch({held:true});break;
    case 'input_transcription':setUi(s=>({...s,input:s.input+(m.text??'')}));break;
@@ -101,7 +102,7 @@ export function useVoice(){
      if(e.data==='pause')finish();else h.ws.send(e.data);
     };
    }
-   stopPlayback();patch({phase:'listening',notice:'Listening. Pause when you’re done, or press again.',issue:'',receipt:null,input:'',output:'',latency:null,usage:null});
+   stopPlayback();setUi(s=>({...s,turns:s.input||s.output?[...s.turns,{input:s.input,output:s.output}].slice(-8):s.turns,phase:'listening',notice:'Listening. Pause when you’re done, or press again.',issue:'',receipt:null,input:'',output:'',latency:null,usage:null}));
    send({type:'start'});h.recording=true;
    h.stream?.getAudioTracks().forEach(t=>t.enabled=true);h.mic.port.postMessage(true);
    h.timer=window.setTimeout(finish,14000);

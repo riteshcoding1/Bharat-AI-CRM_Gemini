@@ -27,50 +27,63 @@ function App(){
  const idle=ui.phase==='offline'&&ui.notice==='Connect when you’re ready. Your microphone starts off.';
  return <>
  <header className="top"><div className="bar">
-  <a href="/" className="brand"><span className="brand-mark" aria-hidden="true">₹</span>Merchant AI</a>
-  <span className="workspace-caption">KIRANA WORKSPACE</span>
+  <a href="/" className="brand"><span className="brand-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M3 10v4M7 6v12M11 3v18M15 7v10M19 10v4"/></svg></span><span>Merchant AI<small> Bharat AI CRM</small></span></a>
+  <span className="workspace-caption">WORKSPACE</span>
   <nav className="nav" aria-label="Workspace">{tabs.map(([key,label])=><button key={key} aria-current={tab===key?'page':undefined} disabled={inTurn&&key!==tab} onClick={()=>setTab(key)}><NavIcon tab={key}/>{label}</button>)}</nav>
-  <p className="sidebar-foot"><span className="status-dot"/> Sample shop</p>
+  <div className="sidebar-foot"><span className="status-dot"/><span>Sample shop<small>Kirana workspace</small></span></div>
  </div></header>
  <main>
  {tab==='voice'?<>
- <div className="page-heading"><div><p className="eyebrow">KIRANA LEDGER</p><h1>Shop counter</h1><p>Record udhaari, check a balance, or draft a reminder.</p></div><span className="sample-label">Sample data</span></div>
+ <div className="page-heading"><div><p className="eyebrow">KIRANA WORKSPACE</p><h1>Shop counter</h1><p>Your voice-first credit ledger.</p></div><span className="sample-label">Sample data</span></div>
+ <section className="voice pane hero" aria-labelledby="voice-title">
+  <div className="hero-top"><span className="connection-label"><span className={'connection-dot '+(connected?'online':'')}/>{connected?'Gemini Live connected':ui.phase==='connecting'?'Connecting…':health?.cloud_configured?'Voice not connected':'Voice not connected'}</span>{connected&&<button className="text-button" disabled={inTurn} onClick={connect}>Disconnect</button>}</div>
+  <h2 id="voice-title">How can I help you today?</h2>
+  <p className="hero-subtitle">Record udhaari, check balances and prepare reminders by speaking.</p>
+  <div className="voice-actions">
+   <div className={'mic-halo '+ui.phase}><button className="mic-button" aria-label={primaryText} onClick={action} disabled={ui.phase==='thinking'||(!ui.remaining&&ui.phase==='ready')}><Mic stop={ui.phase==='listening'}/></button></div>
+   <p className="mic-label">{ui.phase==='ready'&&!ui.remaining?'Session limit reached':primaryText}</p>
+   <p role="status" className="voice-status">{idle?'Microphone off · Hindi or Hinglish':ui.notice}</p>
+  </div>
+  {health&&!health.cloud_configured&&<p className="config-note">Google Cloud is not configured. Connect credentials to enable live voice.</p>}
+  {ui.issue&&<p className="entry-issue" role="status">{ui.issue}</p>}
+ </section>
  <div className="counter-grid">
+ <div className="voice-column">
+ <section className="pane conversation" aria-labelledby="conversation-title" aria-live="polite">
+  <div className="section-heading"><div><p className="eyebrow">LIVE SESSION</p><h2 id="conversation-title">Conversation</h2></div><span className="subtle-label">{connected?ui.remaining+' turns left':'Microphone off'}</span></div>
+  {!ui.turns.length&&!ui.input&&!ui.output?<div className="empty-conversation"><span className="empty-icon"><Mic/></span><p>Your conversation will appear here.</p><small>Start with a customer’s name or ask about their outstanding balance.</small></div>:<div className="transcript">
+   {[...ui.turns,{input:ui.input,output:ui.output}].map((turn,i)=><div className="turn" key={i}>{turn.input&&<div className="chat-line user-line"><span>You</span><p>{turn.input}</p></div>}{turn.output&&<div className="chat-line assistant-line"><span>Merchant AI</span><p>{turn.output}</p></div>}</div>)}
+  </div>}
+  {ui.phase==='thinking'&&<p className="working-note" role="status">Checking your request…</p>}
+ </section>
+ <details className="fold demo-guide" open={!d&&!ui.receipt?true:undefined}><summary>Suggested commands</summary><ol>
+  <li>“Rahul Sharma ke naam do kilo cheeni aur do litre tel udhaar likho.”</li>
+  <li>“Nahi, cheeni teen kilo kar do.”</li>
+  <li>“Rahul Sharma ka balance kitna hai?”</li>
+ </ol><p className="muted">Speak these examples; review the draft before approving.</p></details>
+ </div>
  <section className="pane review" aria-labelledby="review-title" aria-live="polite">
-  <div className="draft-head"><div><h2 id="review-title">{d?.kind==='reminder'?'Review reminder':'Udhaari slip'}</h2>{d&&<p>{d.customer}</p>}</div>
-  <span className="slip-label">{d?(ui.held?'Needs clarification':'Not saved'):ui.receipt?.status==='posted'?'Saved':'No draft'}</span></div>
+  <div className="draft-head"><div><p className="eyebrow">VERIFY BEFORE SAVING</p><h2 id="review-title">{d?.kind==='reminder'?'Review reminder':'Udhaari slip'}</h2>{d&&<p>{d.customer}</p>}</div>
+  <span className={'slip-label '+(d&&!ui.held?'pending':'')}>{d?(ui.held?'Needs clarification':'Not saved'):ui.receipt?.status==='posted'?'Saved':'No draft'}</span></div>
   {d?.kind==='sale'?<>
    <table className="slip-lines"><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Amount</th></tr></thead>
     <tbody>{d.lines?.map(line=><tr key={line.sku}><th scope="row">{line.product}<small>{line.unit_price} / {line.unit}</small></th><td>{line.quantity} {line.unit}</td><td>{line.amount}</td></tr>)}</tbody>
-    <tfoot><tr><th scope="row" colSpan={2}>This slip</th><td>{d.amount}</td></tr></tfoot>
+    <tfoot><tr><th scope="row" colSpan={2}>Total</th><td>{d.amount}</td></tr></tfoot>
    </table>
    <dl className="balance"><div><dt>Current balance</dt><dd>{d.previous_balance}</dd></div><div><dt>After approval</dt><dd>{d.new_balance}</dd></div></dl>
   </>:d?<><p className="message-preview">{d.message}</p><p className="muted">No message will be sent.</p></>:ui.receipt?.status==='posted'?
    <div className="saved-slip" role="status"><strong>{ui.receipt.receipt}</strong><p>{ui.receipt.customer} · {ui.receipt.amount}</p><p>New balance: <b>{ui.receipt.balance}</b></p></div>:
    <div className="empty-slip"><p>Say the customer’s name and what they’re taking on credit.</p><p>Items appear here before anything is saved.</p></div>}
-  {d&&<div className="review-buttons"><button className="primary" disabled={ui.phase!=='ready'||ui.held} onClick={approve}>{d.kind==='sale'?'Approve and save slip':'Approve test reminder'}</button><button className="secondary" disabled={ui.phase!=='ready'} onClick={discard}>Discard</button></div>}
+  {d&&<div className="review-buttons"><button className="primary" disabled={ui.phase!=='ready'||ui.held} onClick={approve}>{d.kind==='sale'?'Confirm & save':'Approve test reminder'}</button><button className="secondary" disabled={ui.phase!=='ready'} onClick={discard}>Discard</button></div>}
   {ui.receipt&&ui.receipt.status!=='posted'&&ui.receipt.status!=='busy'&&<p className="receipt" role="status">{ui.receipt.message}</p>}
  </section>
- <div className="voice-column">
- <section className="voice pane" aria-labelledby="voice-title">
-  <div className="voice-title"><div><h2 id="voice-title">Voice entry</h2><p className="muted">Hindi or Hinglish</p></div>{connected&&<button className="text-button" disabled={inTurn} onClick={connect}>Disconnect</button>}</div>
-  <div className="voice-actions"><button className="mic-button" aria-label={primaryText} onClick={action} disabled={ui.phase==='thinking'||(!ui.remaining&&ui.phase==='ready')}><Mic stop={ui.phase==='listening'}/></button><div><p className="mic-label">{ui.phase==='ready'&&!ui.remaining?'Session limit reached':primaryText}</p><p role="status" className="voice-status">{idle?'Microphone off.':ui.notice}</p></div></div>
-  {ui.input&&<div className="current-line"><span>Heard</span><p>{ui.input}</p></div>}
-  {ui.output&&<div className="current-line"><span>Readback</span><p>{ui.output}</p></div>}
-  {ui.issue&&<p className="entry-issue" role="status">{ui.issue}</p>}
- </section>
- <details className="fold demo-guide" open={!d&&!ui.receipt?true:undefined}><summary>What to say</summary><ol>
-  <li>“Rahul Sharma ke naam do kilo cheeni aur do litre tel udhaar likho.”</li>
-  <li>“Nahi, cheeni teen kilo kar do.”</li>
-  <li>Review the slip, then approve it once.</li>
- </ol></details>
- </div></div>
- <details className="fold"><summary>Session activity</summary>
+ </div>
+ <details className="fold activity-panel"><summary>Session activity &amp; diagnostics</summary>
   {ui.events.length?<ul className="events">{ui.events.map(e=><li key={e.id}><b>{e.title}</b><span>{e.detail}</span></li>)}</ul>:<p className="muted">No actions in this session yet.</p>}
   <dl className="stats"><div><dt>Voice model</dt><dd>{health?.model??'Not available'}</dd></div><div><dt>Ledger</dt><dd>{health?.database_configured?'PostgreSQL':'Sample lookups only'}</dd></div><div><dt>First audio after end of turn</dt><dd>{ui.latency===null?'Not measured':ui.latency.toLocaleString()+' ms'}</dd></div></dl>
   {ui.usage!=null&&<details className="usage"><summary>Token usage</summary><pre>{JSON.stringify(ui.usage,null,2)}</pre></details>}
  </details>
- </>:<><div className="page-heading"><div><h1>{tab==='customers'?'Customers':'Stock'}</h1><p>{tab==='customers'?'Find customers by name, phone or email.':'See a separate price and count for each package size.'}</p></div><span className="sample-label">Sample data</span></div><Records key={tab} kind={tab} enabled={!!health?.database_configured}/></>}
+ </>:<><div className="page-heading"><div><h1>{tab==='customers'?'Customers':'Stock'}</h1><p>{tab==='customers'?'Find customers by name, phone or email.':'Manage catalogue prices and available stock.'}</p></div><span className="sample-label">Sample data</span></div><Records key={tab} kind={tab} enabled={!!health?.database_configured}/></>}
  </main>
  </>;
 }

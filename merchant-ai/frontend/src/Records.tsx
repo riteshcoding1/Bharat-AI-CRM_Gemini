@@ -12,9 +12,14 @@ export function Records({enabled,kind}:{enabled:boolean;kind:"customers"|"stock"
  const [items,setItems]=useState<Item[]>([]);
  const [unit,setUnit]=useState('pack');
  const [notice,setNotice]=useState('');
+ const [query,setQuery]=useState('');
+ const [loaded,setLoaded]=useState(false);
+ const q=query.trim().toLocaleLowerCase();
+ const visibleCustomers=customers.filter(c=>[c.name,c.phone,c.email].some(v=>v?.toLocaleLowerCase().includes(q)));
+ const visibleItems=items.filter(i=>[i.product,i.sku,i.unit].some(v=>v.toLocaleLowerCase().includes(q)));
  const [busy,setBusy]=useState(false);
  const load=()=>kind==='customers'?request<{customers:Customer[]}>('/customers').then(c=>setCustomers(c.customers)):request<{products:Item[]}>('/catalogue').then(i=>setItems(i.products));
- useEffect(()=>{void load().catch(()=>setNotice('Could not read the demo records.'));},[]);
+ useEffect(()=>{void load().catch(()=>setNotice('Could not read the demo records.')).finally(()=>setLoaded(true));},[]);
  async function submit(e:FormEvent<HTMLFormElement>,mode:'customer'|'item'){
   e.preventDefault();const form=e.currentTarget;const fields=new FormData(form);const val=(key:string)=>String(fields.get(key)??'').trim();
   const data=mode==='customer'?{name:val('name'),email:val('email'),phone:val('phone')}:
@@ -31,15 +36,15 @@ export function Records({enabled,kind}:{enabled:boolean;kind:"customers"|"stock"
  }
  return <section className="records">
  {kind==='customers'?<section className="pane" aria-label="Customer list">
- <h2>{customers.length} {customers.length===1?'customer':'customers'}</h2>
- <div className="record-list"><table><thead><tr><th scope="col">Name</th><th scope="col">Contact</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.phone??c.email??'—'}{c.phone&&c.email&&<small>{c.email}</small>}</td></tr>)}</tbody></table></div>
+ <div className="records-head"><h2>Customer directory <span>{customers.length}</span></h2><label className="search-field"><span className="sr-only">Search customers</span><input type="search" placeholder="Search name, phone or email" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+ <div className="record-list"><table><thead><tr><th scope="col">Name</th><th scope="col">Contact</th></tr></thead><tbody>{visibleCustomers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.phone??c.email??'—'}{c.phone&&c.email&&<small>{c.email}</small>}</td></tr>)}</tbody></table>{!visibleCustomers.length&&<p className="empty-records">{!loaded?'Loading customers…':q?'No matching customers.':'No customers to display.'}</p>}</div>
  <details className="entry-panel"><summary>Add customer</summary><form onSubmit={e=>void submit(e,'customer')} className="entry-form">
  <label>Name<input name="name" required minLength={2} maxLength={100}/></label>
  <label>Phone<input name="phone" type="tel" maxLength={40}/></label>
  <label>Email<input name="email" type="email" maxLength={150}/></label>
  <button className="primary" disabled={!enabled||busy}>Save customer</button></form></details></section>:
- <section className="pane" aria-label="Stock list"><h2>{items.length} {items.length===1?'item':'items'}</h2>
- <div className="record-list"><table><thead><tr><th scope="col">Item</th><th scope="col" className="numeric">Price</th><th scope="col" className="numeric">In stock</th></tr></thead><tbody>{items.map(i=><tr key={i.sku}><td>{i.product}<small>{i.sku}</small></td><td className="numeric">{i.price}</td><td className="numeric">{i.stock_milli/1000} {i.unit==='pack'?'packs':i.unit}</td></tr>)}</tbody></table></div>
+ <section className="pane" aria-label="Stock list"><div className="records-head"><h2>Stock catalogue <span>{items.length}</span></h2><label className="search-field"><span className="sr-only">Search stock</span><input type="search" placeholder="Search product or SKU" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+ <div className="record-list"><table><thead><tr><th scope="col">Item</th><th scope="col" className="numeric">Price</th><th scope="col" className="numeric">In stock</th></tr></thead><tbody>{visibleItems.map(i=><tr key={i.sku}><td>{i.product}<small>{i.sku}</small></td><td className="numeric">{i.price}</td><td className="numeric">{i.stock_milli/1000} {i.unit==='pack'?'packs':i.unit}</td></tr>)}</tbody></table>{!visibleItems.length&&<p className="empty-records">{!loaded?'Loading stock…':q?'No matching items.':'No items to display.'}</p>}</div>
  <details className="entry-panel"><summary>Add item</summary><form onSubmit={e=>void submit(e,'item')} className="entry-form">
  <label>Product name<input name="name" required minLength={2} maxLength={100}/></label>
  <label>SKU<input name="sku" required placeholder="NIRMA-500G" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,31}"/></label>
