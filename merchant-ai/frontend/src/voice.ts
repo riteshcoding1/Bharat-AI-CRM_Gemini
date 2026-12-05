@@ -111,5 +111,6 @@ export function useVoice(){
  }
  function approve(){if(ui.phase==='ready'&&ui.draft&&!ui.held){send({type:'approve',draft_id:ui.draft.draft_id});patch({phase:'thinking',notice:'Saving the approved draft…'});}}
  function discard(){if(ui.phase==='ready'&&ui.draft){send({type:'dismiss'});patch({draft:null,held:false,issue:''});event('Draft discarded','Nothing saved.');}}
- return {ui,connect,speak,approve,discard};
+ function reset(){disconnect('Connect when you’re ready. Your microphone starts off.');setUi({...initial});}
+ return {ui,connect,speak,approve,discard,reset};
 }
